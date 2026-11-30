@@ -1,0 +1,7 @@
+node_modules
+dist
+.env
+.env.*
+.vercel
+public/sw.js
+orders.local.json

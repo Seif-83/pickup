@@ -1,0 +1,4 @@
+{"name":"jaahez-ready","private":true,"type":"module","version":"1.0.0",
+"scripts":{"dev":"vite","build":"node -e \"import('node:fs').then(m=>m.copyFileSync('public/sw.js.txt','public/sw.js'))\" && vite build","keys":"node scripts/keys.mjs"},
+"dependencies":{"react":"^18.3.1","react-dom":"^18.3.1","qrcode":"^1.5.4","web-push":"^3.6.7"},
+"devDependencies":{"@vitejs/plugin-react":"^4.3.4","vite":"^5.4.11"}}
