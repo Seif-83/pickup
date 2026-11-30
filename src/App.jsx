@@ -191,6 +191,42 @@ button.ready-btn {
   box-shadow: none;
 }
 .chip:hover { color: var(--text); border-color: var(--accent); background: rgba(224, 142, 69, 0.12); transform: none; }
+.menu-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.menu-item {
+  background: rgba(14, 10, 7, 0.55);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 12px 10px;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
+  box-shadow: none;
+  transition: border-color .15s, background .15s, transform .12s;
+}
+.menu-item:hover { border-color: var(--accent); background: rgba(224, 142, 69, 0.10); transform: none; }
+.menu-item.selected {
+  background: rgba(224, 142, 69, 0.22);
+  border-color: var(--accent-2);
+  color: var(--accent-2);
+  box-shadow: 0 0 0 2px rgba(243, 181, 98, 0.18);
+}
+.table-badge {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(243, 181, 98, 0.16);
+  color: var(--accent-2);
+  border: 1px solid rgba(243, 181, 98, 0.28);
+  margin-inline-start: 6px;
+}
 .tabs {
   display: flex;
   gap: 6px;
@@ -479,7 +515,10 @@ function Customer({ id }) {
           <BrandIcon />
           <div>
             <h1>{o.item}</h1>
-            <p>{o.name ? `طلب باسم: ${o.name}` : 'تذكرة متابعة الطلب'}</p>
+            <p>
+              {o.name ? `طلب باسم: ${o.name}` : 'تذكرة متابعة الطلب'}
+              {o.table_num ? ` • ترابيزة ${o.table_num}` : ''}
+            </p>
           </div>
         </div>
         <span className={'tag ' + o.status}>{LABEL[o.status]}</span>
@@ -538,11 +577,95 @@ function Customer({ id }) {
   );
 }
 
-function QR({ id }) {
+const MENU_ITEMS = ['لاتيه', 'سبانيش لاتيه', 'إسبريسو', 'كابتشينو', 'ماتشا', 'كركديه مثلج', 'كرواسون', 'تشيز كيك'];
+
+function CustomerOrder() {
+  const initialTable = new URLSearchParams(location.search).get('table') || '';
+  const [item, setItem] = useState('');
+  const [name, setName] = useState('');
+  const [tableNum, setTableNum] = useState(initialTable);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+
+  async function submit() {
+    if (!item.trim()) { setErr('اختار مشروب أو اكتب طلبك الأول'); return; }
+    if (!name.trim()) { setErr('اكتب اسمك عشان نندهلك لما يجهز'); return; }
+    setErr('');
+    setBusy(true);
+    const r = await api('/api/order', {
+      method: 'POST',
+      body: JSON.stringify({ item: item.trim(), name: name.trim(), table_num: tableNum.trim() }),
+    });
+    setBusy(false);
+    if (r.ok && r.data?.id) {
+      location.href = '/o/' + r.data.id;
+    } else {
+      setErr('حصل خطأ أثناء إرسال الطلب، جرب تاني');
+    }
+  }
+
+  return (
+    <main>
+      <div className="topbar">
+        <div className="brand">
+          <BrandIcon />
+          <div>
+            <h1>جاهز</h1>
+            <p>اطلب من مكانك وتابع طلبك لحظة بلحظة</p>
+          </div>
+        </div>
+        {tableNum && <span className="table-badge">ترابيزة {tableNum}</span>}
+      </div>
+
+      <div className="card">
+        <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 10 }}>اختار طلبك</div>
+        <div className="menu-grid">
+          {MENU_ITEMS.map(m => (
+            <button
+              key={m}
+              type="button"
+              className={'menu-item ' + (item === m ? 'selected' : '')}
+              onClick={() => setItem(m)}
+            >
+              {m}
+            </button>
+          ))}
+        </div>
+        <input
+          placeholder="أو اكتب طلب تاني بنفسك..."
+          value={item}
+          onChange={e => setItem(e.target.value)}
+        />
+      </div>
+
+      <div className="card col">
+        <div style={{ fontWeight: 700, fontSize: 15 }}>بياناتك</div>
+        <input
+          placeholder="الاسم (مثلاً: سيف)"
+          value={name}
+          onChange={e => setName(e.target.value)}
+        />
+        <input
+          inputMode="numeric"
+          placeholder="رقم الترابيزة (اختياري)"
+          value={tableNum}
+          onChange={e => setTableNum(e.target.value)}
+          onKeyDown={e => e.key === 'Enter' && submit()}
+        />
+        {err && <div className="err" style={{ marginBottom: 0 }}>{err}</div>}
+        <button onClick={submit} disabled={busy}>
+          {busy ? 'جاري إرسال الطلب...' : 'تأكيد الطلب ✓'}
+        </button>
+      </div>
+    </main>
+  );
+}
+
+function QR({ url }) {
   const [src, setSrc] = useState('');
   useEffect(() => {
-    QRCode.toDataURL(location.origin + '/o/' + id, { width: 240, margin: 1 }).then(setSrc);
-  }, [id]);
+    QRCode.toDataURL(url, { width: 240, margin: 1 }).then(setSrc);
+  }, [url]);
   return src ? <img src={src} width="185" height="185" alt="QR" style={{ display: 'block', borderRadius: 8 }} /> : null;
 }
 
@@ -552,8 +675,11 @@ function Cashier() {
   const [list, setList] = useState(null);
   const [item, setItem] = useState('');
   const [name, setName] = useState('');
+  const [tableNum, setTableNum] = useState('');
   const [codes, setCodes] = useState({});
-  const [qr, setQr] = useState(null);
+  const [qrUrl, setQrUrl] = useState(null);
+  const [qrTitle, setQrTitle] = useState('');
+  const [qrTable, setQrTable] = useState('');
   const [err, setErr] = useState('');
   const [filter, setFilter] = useState('active');
   const [copied, setCopied] = useState(false);
@@ -586,11 +712,22 @@ function Cashier() {
 
   async function add() {
     if (!item.trim() && !name.trim()) return;
-    const r = await api('/api/orders', { method: 'POST', body: JSON.stringify({ item: item.trim() || 'طلب', name: name.trim() }) }, pin);
+    const r = await api('/api/orders', { method: 'POST', body: JSON.stringify({ item: item.trim() || 'طلب', name: name.trim(), table_num: tableNum.trim() }) }, pin);
     setItem('');
     setName('');
-    if (r.ok) setQr(r.data.id);
+    setTableNum('');
+    if (r.ok) {
+      setQrTitle('QR متابعة الطلب');
+      setQrUrl(location.origin + '/o/' + r.data.id);
+    }
     load();
+  }
+
+  function openMenuQr(t = qrTable) {
+    const clean = t.trim();
+    const u = location.origin + '/order' + (clean ? '?table=' + encodeURIComponent(clean) : '');
+    setQrTitle(clean ? `QR الطلب — ترابيزة ${clean}` : 'QR المنيو والطلب للعملاء');
+    setQrUrl(u);
   }
 
   async function st(id, status, code) {
@@ -606,8 +743,8 @@ function Cashier() {
     setErr('');
   }
 
-  function copyLink(id) {
-    navigator.clipboard?.writeText(location.origin + '/o/' + id);
+  function copyLink(url) {
+    navigator.clipboard?.writeText(url);
     setCopied(true);
     setTimeout(() => setCopied(false), 1800);
   }
@@ -659,7 +796,10 @@ function Cashier() {
             <p>لوحة تحكم الكاشير</p>
           </div>
         </div>
-        <button className="ghost" onClick={logout}>خروج</button>
+        <div className="row" style={{ gap: 8 }}>
+          <button className="ghost" onClick={() => openMenuQr()}>QR المنيو</button>
+          <button className="ghost" onClick={logout}>خروج</button>
+        </div>
       </div>
 
       <div className="stats">
@@ -680,16 +820,24 @@ function Cashier() {
       <div className="card">
         <div className="row">
           <input
-            placeholder="اسم الطلب (مثلاً: لاتيه مثلج)"
+            placeholder="اسم الطلب (مثلاً: لاتيه)"
             value={item}
             onChange={e => setItem(e.target.value)}
             onKeyDown={e => e.key === 'Enter' && add()}
           />
           <input
-            style={{ width: 115, flexShrink: 0 }}
+            style={{ width: 95, flexShrink: 0 }}
             placeholder="الاسم"
             value={name}
             onChange={e => setName(e.target.value)}
+            onKeyDown={e => e.key === 'Enter' && add()}
+          />
+          <input
+            style={{ width: 78, flexShrink: 0 }}
+            inputMode="numeric"
+            placeholder="ترابيزة"
+            value={tableNum}
+            onChange={e => setTableNum(e.target.value)}
             onKeyDown={e => e.key === 'Enter' && add()}
           />
           <button onClick={add}>+ إضافة</button>
@@ -703,19 +851,29 @@ function Cashier() {
         </div>
       </div>
 
-      {qr && (
+      {qrUrl && (
         <div className="card qr-box">
           <div className="row">
-            <strong style={{ fontSize: 14 }}>QR العميل لمتابعة الطلب</strong>
-            <button className="ghost" onClick={() => setQr(null)}>إغلاق ✕</button>
+            <strong style={{ fontSize: 14 }}>{qrTitle}</strong>
+            <button className="ghost" onClick={() => setQrUrl(null)}>إغلاق ✕</button>
           </div>
-          <div className="qr-frame"><QR id={qr} /></div>
+          {qrUrl.includes('/order') && (
+            <div className="row" style={{ marginTop: 10 }}>
+              <input
+                inputMode="numeric"
+                placeholder="رقم الترابيزة (اختياري لعمل QR مخصص للترابيزة)"
+                value={qrTable}
+                onChange={e => { setQrTable(e.target.value); openMenuQr(e.target.value); }}
+              />
+            </div>
+          )}
+          <div className="qr-frame"><QR url={qrUrl} /></div>
           <div style={{ fontSize: 12, color: 'var(--muted)', direction: 'ltr', marginBottom: 10 }}>
-            {location.origin}/o/{qr}
+            {qrUrl}
           </div>
           <div className="row" style={{ justifyContent: 'center' }}>
-            <button className="ghost" onClick={() => copyLink(qr)}>{copied ? '✓ تم النسخ' : 'نسخ الرابط'}</button>
-            <a href={'/o/' + qr} target="_blank" rel="noreferrer"><button className="ghost">فتح الشاشة ↗</button></a>
+            <button className="ghost" onClick={() => copyLink(qrUrl)}>{copied ? '✓ تم النسخ' : 'نسخ الرابط'}</button>
+            <a href={qrUrl} target="_blank" rel="noreferrer"><button className="ghost">فتح الشاشة ↗</button></a>
           </div>
         </div>
       )}
@@ -738,7 +896,11 @@ function Cashier() {
         <div className={`card order-card st-${o.status}`} key={o.id}>
           <div className="row">
             <div>
-              <div className="order-title">{o.item}{o.name ? ` — ${o.name}` : ''}</div>
+              <div className="order-title">
+                {o.item}
+                {o.name ? ` — ${o.name}` : ''}
+                {o.table_num ? <span className="table-badge">ترابيزة {o.table_num}</span> : null}
+              </div>
               <div className="order-meta">
                 #{o.id}{o.created ? ` • ${fmtTime(o.created)}` : ''}
                 {o.status === 'ready' && o.code ? ` • كود: ${o.code}` : ''}
@@ -774,7 +936,7 @@ function Cashier() {
 
             <div className="links">
               <a href={'/o/' + o.id} target="_blank" rel="noreferrer">شاشة العميل ↗</a>
-              <a href="#" onClick={e => { e.preventDefault(); setQr(o.id); }}>QR</a>
+              <a href="#" onClick={e => { e.preventDefault(); setQrTitle('QR متابعة الطلب'); setQrUrl(location.origin + '/o/' + o.id); }}>QR</a>
             </div>
           </div>
         </div>
@@ -791,12 +953,13 @@ function Cashier() {
 
 export default function App() {
   const m = location.pathname.match(/^\/o\/([a-z0-9]+)/i);
+  const isOrder = location.pathname === '/order' || location.pathname === '/order/';
   return (
     <>
       <style>{css}</style>
       <div className="bg-canvas" />
       <div className="bg-grid" />
-      {m ? <Customer id={m[1]} /> : <Cashier />}
+      {m ? <Customer id={m[1]} /> : isOrder ? <CustomerOrder /> : <Cashier />}
     </>
   );
 }

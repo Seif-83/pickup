@@ -29,6 +29,7 @@ async function qLocal(method, qs = '', body) {
       id: body.id,
       item: body.item || 'طلب',
       name: body.name || '',
+      table_num: body.table_num || '',
       status: body.status || 'received',
       code: body.code,
       sub: body.sub ?? null,
@@ -71,7 +72,7 @@ export async function q(method, qs = '', body) {
   if (!r.ok) throw new Error('db ' + r.status + ' ' + (await r.text()));
   return r.json();
 }
-export const pub = o => ({ id: o.id, item: o.item, name: o.name, status: o.status, created: o.created, code: o.status === 'ready' ? o.code : undefined });
+export const pub = o => ({ id: o.id, item: o.item, name: o.name, table_num: o.table_num || '', status: o.status, created: o.created, code: o.status === 'ready' ? o.code : undefined });
 export const authed = req => (req.headers['x-pin'] || '') === (process.env.CASHIER_PIN || (hasSupabase() ? '' : '1234'));
 export function push(sub, payload) {
   webpush.setVapidDetails('mailto:' + (process.env.VAPID_EMAIL || 'demo@example.com'), process.env.VAPID_PUBLIC_KEY, process.env.VAPID_PRIVATE_KEY);
