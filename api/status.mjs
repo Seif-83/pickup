@@ -2,7 +2,18 @@ import { q, pub, authed, push, wrap } from './_lib/sb.mjs';
 export default wrap(async (req, res) => {
   if (req.method !== 'POST') return res.status(405).end();
   if (!authed(req)) return res.status(401).json({ error: 'pin' });
-  const { id, status, code } = req.body || {};
+  const { id, status, code, action, table_num } = req.body || {};
+  if (action === 'reset_table') {
+    const t = String(table_num || '').trim();
+    if (!t) return res.status(400).json({ error: 'table_num required' });
+    const since = new Date(Date.now() - 6 * 3600e3).toISOString();
+    const rows = await q('GET', `?created=gte.${since}&order=created.desc&limit=100`);
+    const toClose = rows.filter(o => String(o.table_num || '') === t && o.status !== 'done');
+    for (const o of toClose) {
+      await q('PATCH', `?id=eq.${o.id}`, { status: 'done' });
+    }
+    return res.status(200).json({ ok: 1, closed: toClose.length });
+  }
   const cid = String(id || '').replace(/[^a-z0-9]/gi, '');
   const [o] = await q('GET', `?id=eq.${cid}&limit=1`);
   if (!o) return res.status(404).json({ error: 'not found' });

@@ -227,6 +227,30 @@ button.ready-btn {
   border: 1px solid rgba(243, 181, 98, 0.28);
   margin-inline-start: 6px;
 }
+.tables-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.table-card {
+  background: var(--glass);
+  backdrop-filter: blur(18px);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  box-shadow: 0 12px 28px -12px rgba(0, 0, 0, 0.5);
+}
+.table-card.is-busy { border-color: rgba(243, 181, 98, 0.35); }
+.table-card.is-ready { border-color: rgba(34, 197, 94, 0.45); box-shadow: 0 10px 26px -10px var(--ready-glow); }
+.table-num { font-size: 16px; font-weight: 700; }
+.table-info { font-size: 12px; color: var(--muted); min-height: 34px; }
+.table-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.btn-sm { padding: 6px 10px; font-size: 12px; border-radius: 10px; }
 .tabs {
   display: flex;
   gap: 6px;
@@ -679,6 +703,10 @@ function Cashier() {
   const [err, setErr] = useState('');
   const [filter, setFilter] = useState('active');
   const [copied, setCopied] = useState(false);
+  const [tableCount, setTableCount] = useState(() => Number(localStorage.tableCount || 6));
+  const [tableResetAt, setTableResetAt] = useState(() => {
+    try { return JSON.parse(localStorage.tableResetAt || '{}'); } catch { return {}; }
+  });
 
   async function load(p = pin) {
     if (!p) return;
@@ -711,6 +739,20 @@ function Cashier() {
     const u = location.origin + '/order' + (clean ? '?table=' + encodeURIComponent(clean) : '');
     setQrTitle(clean ? `QR الطلب — ترابيزة ${clean}` : 'QR المنيو والطلب للعملاء');
     setQrUrl(u);
+  }
+
+  function updateTableCount(delta) {
+    const next = Math.max(1, Math.min(30, tableCount + delta));
+    setTableCount(next);
+    localStorage.tableCount = String(next);
+  }
+
+  async function resetTable(num) {
+    await api('/api/status', { method: 'POST', body: JSON.stringify({ action: 'reset_table', table_num: String(num) }) }, pin);
+    const next = { ...tableResetAt, [String(num)]: new Date().toISOString() };
+    setTableResetAt(next);
+    localStorage.tableResetAt = JSON.stringify(next);
+    load();
   }
 
   async function st(id, status, code) {
@@ -833,6 +875,9 @@ function Cashier() {
         <button className={'tab ' + (filter === 'active' ? 'active' : '')} onClick={() => setFilter('active')}>
           النشطة ({activeCount})
         </button>
+        <button className={'tab ' + (filter === 'tables' ? 'active' : '')} onClick={() => setFilter('tables')}>
+          الترابيزات ({tableCount})
+        </button>
         <button className={'tab ' + (filter === 'done' ? 'active' : '')} onClick={() => setFilter('done')}>
           المسلّمة ({orders.length - activeCount})
         </button>
@@ -841,7 +886,56 @@ function Cashier() {
         </button>
       </div>
 
-      {shown.map(o => (
+      {filter === 'tables' ? (
+        <>
+          <div className="card row" style={{ padding: '12px 16px' }}>
+            <span style={{ fontSize: 13, fontWeight: 700 }}>عدد الترابيزات في المكان: {tableCount}</span>
+            <div className="row" style={{ gap: 6 }}>
+              <button className="ghost btn-sm" onClick={() => updateTableCount(-1)}>-</button>
+              <button className="ghost btn-sm" onClick={() => updateTableCount(1)}>+</button>
+            </div>
+          </div>
+          <div className="tables-grid">
+            {Array.from({ length: tableCount }, (_, i) => String(i + 1)).map(tNum => {
+              const resetIso = tableResetAt[tNum] || '';
+              const tOrders = orders.filter(o => String(o.table_num || '') === tNum && (!resetIso || (o.created || '') > resetIso));
+              const latest = tOrders[0];
+              const isBusy = Boolean(latest);
+              const isReady = latest?.status === 'ready';
+              return (
+                <div key={tNum} className={`table-card ${isReady ? 'is-ready' : isBusy ? 'is-busy' : ''}`}>
+                  <div className="row">
+                    <span className="table-num">ترابيزة {tNum}</span>
+                    <span className={'tag ' + (latest ? latest.status : '')}>
+                      {latest ? LABEL[latest.status] : 'متاحة'}
+                    </span>
+                  </div>
+                  <div className="table-info">
+                    {latest ? (
+                      <>
+                        <div style={{ color: 'var(--text)', fontWeight: 700 }}>{latest.item}</div>
+                        <div>{latest.name || 'بدون اسم'}{tOrders.length > 1 ? ` (+${tOrders.length - 1})` : ''}</div>
+                      </>
+                    ) : (
+                      'جاهزة لاستقبال عملاء جدد'
+                    )}
+                  </div>
+                  <div className="table-actions">
+                    <button className="ghost btn-sm" onClick={() => { setQrTable(tNum); openMenuQr(tNum); }}>
+                      QR
+                    </button>
+                    {isBusy && (
+                      <button className="btn-sm" onClick={() => resetTable(tNum)}>
+                        تصفير ↻
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </>
+      ) : shown.map(o => (
         <div className={`card order-card st-${o.status}`} key={o.id}>
           <div className="row">
             <div>
@@ -891,7 +985,7 @@ function Cashier() {
         </div>
       ))}
 
-      {list && !shown.length && (
+      {filter !== 'tables' && list && !shown.length && (
         <div className="card empty">
           {orders.length ? 'مفيش طلبات في القسم ده' : 'مفيش طلبات لسه — اعرض QR المنيو للعملاء من فوق'}
         </div>
