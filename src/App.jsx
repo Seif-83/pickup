@@ -395,7 +395,6 @@ a:hover { text-decoration: underline; }
 `;
 
 const LABEL = { received: 'اتستلم', preparing: 'بيتحضّر', ready: 'جاهز', done: 'اتسلّم' };
-const QUICK_ITEMS = ['لاتيه', 'إسبريسو', 'كابتشينو', 'سبانيش لاتيه', 'ماتشا'];
 
 const api = async (path, opts = {}, pin) => {
   const r = await fetch(path, { ...opts, headers: { 'content-type': 'application/json', ...(pin ? { 'x-pin': pin } : {}) } });
@@ -600,7 +599,7 @@ function CustomerOrder() {
     if (r.ok && r.data?.id) {
       location.href = '/o/' + r.data.id;
     } else {
-      setErr('حصل خطأ أثناء إرسال الطلب، جرب تاني');
+      setErr('حصل خطأ أثناء إرسال الطلب، جرب تاني' + (r.data?.error ? ` (${r.data.error})` : ''));
     }
   }
 
@@ -673,9 +672,6 @@ function Cashier() {
   const [pin, setPin] = useState(localStorage.pin || '');
   const [inp, setInp] = useState('');
   const [list, setList] = useState(null);
-  const [item, setItem] = useState('');
-  const [name, setName] = useState('');
-  const [tableNum, setTableNum] = useState('');
   const [codes, setCodes] = useState({});
   const [qrUrl, setQrUrl] = useState(null);
   const [qrTitle, setQrTitle] = useState('');
@@ -709,19 +705,6 @@ function Cashier() {
     const i = setInterval(t, 3000);
     return () => clearInterval(i);
   }, [pin]);
-
-  async function add() {
-    if (!item.trim() && !name.trim()) return;
-    const r = await api('/api/orders', { method: 'POST', body: JSON.stringify({ item: item.trim() || 'طلب', name: name.trim(), table_num: tableNum.trim() }) }, pin);
-    setItem('');
-    setName('');
-    setTableNum('');
-    if (r.ok) {
-      setQrTitle('QR متابعة الطلب');
-      setQrUrl(location.origin + '/o/' + r.data.id);
-    }
-    load();
-  }
 
   function openMenuQr(t = qrTable) {
     const clean = t.trim();
@@ -814,40 +797,6 @@ function Cashier() {
         <div className="stat">
           <div className="stat-num" style={{ color: '#4ade80' }}>{readyCount}</div>
           <div className="stat-lbl">جاهز للاستلام</div>
-        </div>
-      </div>
-
-      <div className="card">
-        <div className="row">
-          <input
-            placeholder="اسم الطلب (مثلاً: لاتيه)"
-            value={item}
-            onChange={e => setItem(e.target.value)}
-            onKeyDown={e => e.key === 'Enter' && add()}
-          />
-          <input
-            style={{ width: 95, flexShrink: 0 }}
-            placeholder="الاسم"
-            value={name}
-            onChange={e => setName(e.target.value)}
-            onKeyDown={e => e.key === 'Enter' && add()}
-          />
-          <input
-            style={{ width: 78, flexShrink: 0 }}
-            inputMode="numeric"
-            placeholder="ترابيزة"
-            value={tableNum}
-            onChange={e => setTableNum(e.target.value)}
-            onKeyDown={e => e.key === 'Enter' && add()}
-          />
-          <button onClick={add}>+ إضافة</button>
-        </div>
-        <div className="chips">
-          {QUICK_ITEMS.map(qItem => (
-            <button key={qItem} type="button" className="chip" onClick={() => setItem(qItem)}>
-              {qItem}
-            </button>
-          ))}
         </div>
       </div>
 
@@ -944,7 +893,7 @@ function Cashier() {
 
       {list && !shown.length && (
         <div className="card empty">
-          {orders.length ? 'مفيش طلبات في القسم ده' : 'مفيش طلبات لسه — اختار مشروب أو اكتب طلب جديد فوق ☕'}
+          {orders.length ? 'مفيش طلبات في القسم ده' : 'مفيش طلبات لسه — اعرض QR المنيو للعملاء من فوق'}
         </div>
       )}
     </main>
