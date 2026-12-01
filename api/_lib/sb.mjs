@@ -61,6 +61,11 @@ async function qLocal(method, qs = '', body) {
     return result;
   }
 
+  if (method === 'DELETE') {
+    await writeLocal([]);
+    return [];
+  }
+
   return [];
 }
 
@@ -70,7 +75,8 @@ export async function q(method, qs = '', body) {
   if (!hasSupabase()) return qLocal(method, qs, body);
   const r = await fetch(U() + qs, { method, headers: H(), body: body ? JSON.stringify(body) : undefined });
   if (!r.ok) throw new Error('db ' + r.status + ' ' + (await r.text()));
-  return r.json();
+  const txt = await r.text();
+  return txt ? JSON.parse(txt) : [];
 }
 export const pub = o => ({ id: o.id, item: o.item, name: o.name, table_num: o.table_num || '', status: o.status, created: o.created, code: o.status === 'ready' ? o.code : undefined });
 export const authed = req => (req.headers['x-pin'] || '') === (process.env.CASHIER_PIN || (hasSupabase() ? '' : '1234'));

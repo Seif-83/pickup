@@ -251,6 +251,28 @@ button.ready-btn {
 .table-info { font-size: 12px; color: var(--muted); min-height: 34px; }
 .table-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 .btn-sm { padding: 6px 10px; font-size: 12px; border-radius: 10px; }
+.kpi-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 14px; }
+.bar-row { margin-bottom: 10px; }
+.bar-row:last-child { margin-bottom: 0; }
+.bar-track { height: 7px; border-radius: 99px; background: rgba(255, 255, 255, 0.07); overflow: hidden; margin-top: 5px; }
+.bar-fill { height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--accent), var(--accent-2)); }
+.table-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.table-pill {
+  padding: 5px 11px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+.table-pill.busy { background: rgba(243, 181, 98, 0.16); color: var(--accent-2); border-color: rgba(243, 181, 98, 0.35); }
+.table-pill.ready { background: rgba(34, 197, 94, 0.16); color: #4ade80; border-color: rgba(34, 197, 94, 0.4); }
+button.danger {
+  background: linear-gradient(135deg, #ef4444, #b91c1c);
+  color: #fff;
+  box-shadow: 0 6px 20px rgba(239, 68, 68, 0.25);
+}
 .tabs {
   display: flex;
   gap: 6px;
@@ -823,6 +845,7 @@ function Cashier() {
         </div>
         <div className="row" style={{ gap: 8 }}>
           <button className="ghost" onClick={() => openMenuQr()}>QR المنيو</button>
+          <button className="ghost" onClick={() => (location.href = '/admin')}>الإدارة</button>
           <button className="ghost" onClick={logout}>خروج</button>
         </div>
       </div>
@@ -994,15 +1017,216 @@ function Cashier() {
   );
 }
 
+function Admin() {
+  const [pin, setPin] = useState(localStorage.pin || '');
+  const [inp, setInp] = useState('');
+  const [list, setList] = useState(null);
+  const [err, setErr] = useState('');
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const tableCount = Number(localStorage.tableCount || 6);
+  const tableResetAt = (() => {
+    try { return JSON.parse(localStorage.tableResetAt || '{}'); } catch { return {}; }
+  })();
+
+  async function load(p = pin) {
+    if (!p) return;
+    const r = await api('/api/orders', {}, p);
+    if (r.status === 401) {
+      localStorage.removeItem('pin');
+      setPin('');
+      setErr('الرقم السري غلط');
+      return;
+    }
+    if (r.ok && Array.isArray(r.data)) {
+      setList(r.data);
+      localStorage.pin = p;
+      setErr('');
+    } else {
+      setErr('تعذر تحميل البيانات');
+    }
+  }
+
+  useEffect(() => {
+    if (!pin) return;
+    const t = () => !document.hidden && load();
+    t();
+    const i = setInterval(t, 3000);
+    return () => clearInterval(i);
+  }, [pin]);
+
+  async function clearAll() {
+    setBusy(true);
+    const r = await api('/api/status', { method: 'POST', body: JSON.stringify({ action: 'clear_all' }) }, pin);
+    setBusy(false);
+    setConfirmClear(false);
+    if (r.ok) {
+      localStorage.removeItem('tableResetAt');
+      setList([]);
+    } else {
+      setErr('تعذر مسح الطلبات');
+    }
+  }
+
+  if (!pin) {
+    return (
+      <main style={{ paddingTop: 64 }}>
+        <div className="card col" style={{ textAlign: 'center', padding: 28 }}>
+          <BrandIcon centered />
+          <h2 style={{ margin: 0 }}>لوحة الإدارة</h2>
+          <p style={{ margin: '0 0 6px', fontSize: 13, color: 'var(--muted)' }}>ادخل الرقم السري للمتابعة</p>
+          <input
+            type="password"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            placeholder="الرقم السري"
+            value={inp}
+            onChange={e => setInp(e.target.value)}
+            onKeyDown={e => e.key === 'Enter' && (setErr(''), setPin(inp))}
+          />
+          <button onClick={() => { setErr(''); setPin(inp); }}>دخول</button>
+          {err && <div className="err" style={{ marginBottom: 0 }}>{err}</div>}
+        </div>
+      </main>
+    );
+  }
+
+  const orders = Array.isArray(list) ? list : [];
+  const activeOrders = orders.filter(o => o.status !== 'done');
+  const doneOrders = orders.filter(o => o.status === 'done');
+
+  const itemCounts = {};
+  for (const o of orders) {
+    const k = o.item || 'طلب';
+    itemCounts[k] = (itemCounts[k] || 0) + 1;
+  }
+  const topItems = Object.entries(itemCounts).sort((a, b) => b[1] - a[1]).slice(0, 6);
+  const maxItemCount = topItems[0]?.[1] || 1;
+
+  const tables = Array.from({ length: tableCount }, (_, i) => String(i + 1)).map(tNum => {
+    const resetIso = tableResetAt[tNum] || '';
+    const tOrders = orders.filter(o => String(o.table_num || '') === tNum && (!resetIso || (o.created || '') > resetIso));
+    return { tNum, latest: tOrders[0] || null };
+  });
+  const busyTablesCount = tables.filter(t => t.latest).length;
+
+  return (
+    <main>
+      <div className="topbar">
+        <div className="brand">
+          <BrandIcon />
+          <div>
+            <h1>الإدارة</h1>
+            <p>ملخص التشغيل اليومي</p>
+          </div>
+        </div>
+        <button className="ghost" onClick={() => (location.href = '/')}>العودة للكاشير</button>
+      </div>
+
+      {err && <div className="err">{err}</div>}
+
+      <div className="kpi-grid">
+        <div className="stat">
+          <div className="stat-num" style={{ color: 'var(--accent-2)' }}>{orders.length}</div>
+          <div className="stat-lbl">إجمالي طلبات اليوم</div>
+        </div>
+        <div className="stat">
+          <div className="stat-num" style={{ color: '#fbbf24' }}>{activeOrders.length}</div>
+          <div className="stat-lbl">طلبات شغالة الآن</div>
+        </div>
+        <div className="stat">
+          <div className="stat-num" style={{ color: '#4ade80' }}>{doneOrders.length}</div>
+          <div className="stat-lbl">طلبات اتسلّمت</div>
+        </div>
+        <div className="stat">
+          <div className="stat-num" style={{ color: 'var(--text)' }}>{busyTablesCount} / {tableCount}</div>
+          <div className="stat-lbl">ترابيزات مشغولة</div>
+        </div>
+      </div>
+
+      <div className="card">
+        <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 10 }}>حالة الترابيزات</div>
+        <div className="table-pills">
+          {tables.map(({ tNum, latest }) => (
+            <span
+              key={tNum}
+              className={'table-pill ' + (latest?.status === 'ready' ? 'ready' : latest ? 'busy' : '')}
+            >
+              ترابيزة {tNum}: {latest ? LABEL[latest.status] : 'متاحة'}
+            </span>
+          ))}
+        </div>
+      </div>
+
+      <div className="card">
+        <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 12 }}>الأصناف الأكثر طلباً</div>
+        {topItems.length ? topItems.map(([name, count]) => (
+          <div className="bar-row" key={name}>
+            <div className="row" style={{ fontSize: 13 }}>
+              <span style={{ fontWeight: 600 }}>{name}</span>
+              <span style={{ color: 'var(--muted)' }}>{count} طلب</span>
+            </div>
+            <div className="bar-track">
+              <div className="bar-fill" style={{ width: `${Math.round((count / maxItemCount) * 100)}%` }} />
+            </div>
+          </div>
+        )) : (
+          <div style={{ fontSize: 13, color: 'var(--muted)' }}>مفيش طلبات مسجلة لسه</div>
+        )}
+      </div>
+
+      <div className="card" style={{ borderColor: 'rgba(239, 68, 68, 0.28)' }}>
+        <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 4 }}>نهاية اليوم وبداية يوم جديد</div>
+        <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 12 }}>
+          هيمسح كل الطلبات من قاعدة البيانات ويصفّر كل الترابيزات عشان تبدأوا من الصفر.
+        </div>
+        {!confirmClear ? (
+          <button className="danger" onClick={() => setConfirmClear(true)} disabled={busy}>
+            تصفير اليوم ومسح كل الطلبات
+          </button>
+        ) : (
+          <div className="row" style={{ gap: 8 }}>
+            <button className="danger" onClick={clearAll} disabled={busy}>
+              {busy ? 'جاري المسح...' : 'تأكيد المسح النهائي ✓'}
+            </button>
+            <button className="ghost" onClick={() => setConfirmClear(false)} disabled={busy}>
+              إلغاء
+            </button>
+          </div>
+        )}
+      </div>
+
+      <div className="card">
+        <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 10 }}>سجل الطلبات ({orders.length})</div>
+        {orders.length ? orders.map(o => (
+          <div key={o.id} className="row" style={{ padding: '8px 0', borderBottom: '1px dashed rgba(245, 208, 169, 0.1)', fontSize: 13 }}>
+            <div>
+              <strong>{o.item}</strong>{o.name ? ` — ${o.name}` : ''}
+              {o.table_num ? <span className="table-badge">ترابيزة {o.table_num}</span> : null}
+            </div>
+            <div className="row" style={{ gap: 8 }}>
+              <span style={{ fontSize: 11, color: 'var(--muted)' }}>{fmtTime(o.created)}</span>
+              <span className={'tag ' + o.status}>{LABEL[o.status]}</span>
+            </div>
+          </div>
+        )) : (
+          <div style={{ fontSize: 13, color: 'var(--muted)' }}>السجل فاضي (0 طلبات)</div>
+        )}
+      </div>
+    </main>
+  );
+}
+
 export default function App() {
   const m = location.pathname.match(/^\/o\/([a-z0-9]+)/i);
   const isOrder = location.pathname === '/order' || location.pathname === '/order/';
+  const isAdmin = location.pathname === '/admin' || location.pathname === '/admin/';
   return (
     <>
       <style>{css}</style>
       <div className="bg-canvas" />
       <div className="bg-grid" />
-      {m ? <Customer id={m[1]} /> : isOrder ? <CustomerOrder /> : <Cashier />}
+      {m ? <Customer id={m[1]} /> : isOrder ? <CustomerOrder /> : isAdmin ? <Admin /> : <Cashier />}
     </>
   );
 }
