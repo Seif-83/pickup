@@ -1,12 +1,13 @@
-import { q, pub, authed, push, wrap } from './_lib/sb.mjs';
+import { q, pub, authed, authedAdmin, push, wrap } from './_lib/sb.mjs';
 export default wrap(async (req, res) => {
   if (req.method !== 'POST') return res.status(405).end();
-  if (!authed(req)) return res.status(401).json({ error: 'pin' });
   const { id, status, code, action, table_num } = req.body || {};
   if (action === 'clear_all') {
+    if (!authedAdmin(req)) return res.status(401).json({ error: 'admin pin' });
     await q('DELETE', '?id=not.is.null');
     return res.status(200).json({ ok: 1 });
   }
+  if (!authed(req)) return res.status(401).json({ error: 'pin' });
   if (action === 'reset_table') {
     const t = String(table_num || '').trim();
     if (!t) return res.status(400).json({ error: 'table_num required' });

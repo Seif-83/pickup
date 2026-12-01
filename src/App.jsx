@@ -442,8 +442,15 @@ a:hover { text-decoration: underline; }
 
 const LABEL = { received: 'اتستلم', preparing: 'بيتحضّر', ready: 'جاهز', done: 'اتسلّم' };
 
-const api = async (path, opts = {}, pin) => {
-  const r = await fetch(path, { ...opts, headers: { 'content-type': 'application/json', ...(pin ? { 'x-pin': pin } : {}) } });
+const api = async (path, opts = {}, pin, adminPin) => {
+  const r = await fetch(path, {
+    ...opts,
+    headers: {
+      'content-type': 'application/json',
+      ...(pin ? { 'x-pin': pin } : {}),
+      ...(adminPin ? { 'x-admin-pin': adminPin } : {}),
+    },
+  });
   try {
     const data = await r.json();
     return { ok: r.ok, status: r.status, data };
@@ -1018,7 +1025,7 @@ function Cashier() {
 }
 
 function Admin() {
-  const [pin, setPin] = useState(localStorage.pin || '');
+  const [pin, setPin] = useState(localStorage.adminPin || '');
   const [inp, setInp] = useState('');
   const [list, setList] = useState(null);
   const [err, setErr] = useState('');
@@ -1031,16 +1038,16 @@ function Admin() {
 
   async function load(p = pin) {
     if (!p) return;
-    const r = await api('/api/orders', {}, p);
+    const r = await api('/api/orders', {}, null, p);
     if (r.status === 401) {
-      localStorage.removeItem('pin');
+      localStorage.removeItem('adminPin');
       setPin('');
-      setErr('الرقم السري غلط');
+      setErr('كلمة سر الإدارة غلط');
       return;
     }
     if (r.ok && Array.isArray(r.data)) {
       setList(r.data);
-      localStorage.pin = p;
+      localStorage.adminPin = p;
       setErr('');
     } else {
       setErr('تعذر تحميل البيانات');
@@ -1057,7 +1064,7 @@ function Admin() {
 
   async function clearAll() {
     setBusy(true);
-    const r = await api('/api/status', { method: 'POST', body: JSON.stringify({ action: 'clear_all' }) }, pin);
+    const r = await api('/api/status', { method: 'POST', body: JSON.stringify({ action: 'clear_all' }) }, null, pin);
     setBusy(false);
     setConfirmClear(false);
     if (r.ok) {
@@ -1066,6 +1073,13 @@ function Admin() {
     } else {
       setErr('تعذر مسح الطلبات');
     }
+  }
+
+  function logoutAdmin() {
+    localStorage.removeItem('adminPin');
+    setPin('');
+    setList(null);
+    setErr('');
   }
 
   if (!pin) {
@@ -1120,7 +1134,10 @@ function Admin() {
             <p>ملخص التشغيل اليومي</p>
           </div>
         </div>
-        <button className="ghost" onClick={() => (location.href = '/')}>العودة للكاشير</button>
+        <div className="row" style={{ gap: 8 }}>
+          <button className="ghost" onClick={() => (location.href = '/')}>العودة للكاشير</button>
+          <button className="ghost" onClick={logoutAdmin}>خروج</button>
+        </div>
       </div>
 
       {err && <div className="err">{err}</div>}

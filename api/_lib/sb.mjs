@@ -80,6 +80,7 @@ export async function q(method, qs = '', body) {
 }
 export const pub = o => ({ id: o.id, item: o.item, name: o.name, table_num: o.table_num || '', status: o.status, created: o.created, code: o.status === 'ready' ? o.code : undefined });
 export const authed = req => (req.headers['x-pin'] || '') === (process.env.CASHIER_PIN || (hasSupabase() ? '' : '1234'));
+export const authedAdmin = req => (req.headers['x-admin-pin'] || '') === (process.env.ADMIN_PIN || '1234');
 export function push(sub, payload) {
   webpush.setVapidDetails('mailto:' + (process.env.VAPID_EMAIL || 'demo@example.com'), process.env.VAPID_PUBLIC_KEY, process.env.VAPID_PRIVATE_KEY);
   return webpush.sendNotification(sub, JSON.stringify(payload));
